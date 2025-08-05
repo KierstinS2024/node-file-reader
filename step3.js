@@ -1,53 +1,70 @@
+// step3.js
 const fs = require("fs");
 const axios = require("axios");
 const process = require("process");
 
-function writeToFile(content, outPath) {
-  fs.writeFile(outPath, content, "utf8", (err) => {
-    if (err) {
-      console.error(`Couldn't write ${outPath}:`);
-      console.error(err.message);
-      process.exit(1);
-    }
-  });
+/** Output text either to file or console */
+function handleOutput(text, outPath, label = "") {
+  const content = label ? `\n--- ${label} ---\n${text}\n` : text;
+
+  if (outPath) {
+    fs.appendFile(outPath, content, "utf8", (err) => {
+      if (err) {
+        console.error(`Couldn't write ${outPath}:\n  ${err.message}`);
+        process.exit(1);
+      }
+    });
+  } else {
+    console.log(content);
+  }
 }
 
-function cat(path, outPath = null) {
+/** Read file and output content */
+function handleFile(path, outPath) {
   fs.readFile(path, "utf8", (err, data) => {
     if (err) {
-      console.error(`Error reading ${path}:`);
-      console.error(err.message);
+      console.error(`Error reading ${path}:\n  ${err.message}`);
       process.exit(1);
     } else {
-      outPath ? writeToFile(data, outPath) : console.log(data);
+      handleOutput(data, outPath, path);
     }
   });
 }
 
-async function webCat(url, outPath = null) {
+/** Fetch URL and output content */
+async function handleURL(url, outPath) {
   try {
     const resp = await axios.get(url);
-    outPath ? writeToFile(resp.data, outPath) : console.log(resp.data);
+    handleOutput(resp.data, outPath, url);
   } catch (err) {
-    console.error(`Error fetching ${url}:`);
-    console.error(err.message);
+    console.error(`Error fetching ${url}:\n  ${err.message}`);
     process.exit(1);
   }
 }
 
-// Parse command line arguments
-let path,
-  outPath = null;
+// --- Main Program ---
 
-if (process.argv[2] === "--out") {
-  outPath = process.argv[3];
-  path = process.argv[4];
-} else {
-  path = process.argv[2];
+let args = process.argv.slice(2);
+let outPath = null;
+
+// Check for --out option
+if (args[0] === "--out") {
+  outPath = args[1];
+  args = args.slice(2); // Skip '--out' and filename
 }
 
-if (path.startsWith("http")) {
-  webCat(path, outPath);
-} else {
-  cat(path, outPath);
+if (args.length === 0) {
+  console.error(
+    "Usage: node step3.js [--out output.txt] <file-or-url> [more...]"
+  );
+  process.exit(1);
+}
+
+// Loop through all remaining inputs
+for (let path of args) {
+  if (path.toLowerCase().startsWith("http")) {
+    handleURL(path, outPath);
+  } else {
+    handleFile(path, outPath);
+  }
 }
